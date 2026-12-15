@@ -1,0 +1,68 @@
+name: WanGP GPU readiness check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wangp-gpu-check
+  cancel-in-progress: false
+
+jobs:
+  gpu-readiness:
+    # Requires an online self-hosted Linux x64 runner with the "gpu" label.
+    runs-on: [self-hosted, linux, x64, gpu]
+    timeout-minutes: 30
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+
+      - name: Verify NVIDIA GPU and driver
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v nvidia-smi >/dev/null 2>&1 || {
+            echo "::error::nvidia-smi was not found. Install a compatible NVIDIA driver on the self-hosted runner."
+            exit 1
+          }
+          nvidia-smi
+          python3 --version
+
+      - name: Fetch official WanGP source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/deepbeepmeep/WanGP.git upstream-wangp
+          test -f upstream-wangp/wgp.py
+          echo "Official WanGP entry point found."
+
+      - name: Check Python GPU support
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          try:
+              import torch
+          except Exception as exc:
+              raise SystemExit(
+                  "PyTorch is not installed in the runner's Python environment. "
+                  "Install WanGP using its official installation guide first. "
+                  f"Import error: {exc}"
+              )
+          print("PyTorch:", torch.__version__)
+          print("CUDA available:", torch.cuda.is_available())
+          if not torch.cuda.is_available():
+              raise SystemExit("PyTorch cannot access CUDA. Fix the runner's WanGP/PyTorch/CUDA environment.")
+          print("GPU:", torch.cuda.get_device_name(0))
+          PY
+
+      - name: Upload generated outputs if present
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wangp-outputs
+          path: outputs/
+          if-no-files-found: ignore
+          retention-days: 7

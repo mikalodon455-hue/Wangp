@@ -1,0 +1,73 @@
+name: Temporary Luna skill render
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'shorts-de-roblox.zip'
+      - '.github/workflows/temp-render-luna.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render-luna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check skill archive
+        run: |
+          test -f shorts-de-roblox.zip || {
+            echo "::error::Upload the modified skill archive as shorts-de-roblox.zip to the repository root, then run this workflow again."
+            exit 1
+          }
+
+      - name: Extract skill
+        run: |
+          mkdir -p work
+          unzip -q shorts-de-roblox.zip -d work
+          test -f work/shorts-de-roblox/template/setup.mjs
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: work/shorts-de-roblox/template/package.json
+
+      - name: Configure Luna in a real skill scene
+        working-directory: work/shorts-de-roblox/template
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("scenes/balloons.js")
+          s = p.read_text()
+          old = "S.man = C({ name: 'man', top: { kind: 'tee', color: '#b5433a' }, pants: { kind: 'jeans' }, hair: { style: 'messy', color: '#5b4636' }, seed: 8 })"
+          new = """S.man = C({ name: 'man', body: 'girl', scale: 0.96, skin: '#e8b99f', hair: { style: 'long', color: '#171419' }, face: 'smile', top: { kind: 'graphic', color: '#17151b', ink: '#e7e3ee', text: '★', crop: true, sleeve: 0.55 }, pants: { kind: 'cargo', color: '#25252b', shoes: '#f1eff5', sole: '#aaa7b2' }, seed: 8 }); S.man.wear('headphones', '#f1eff5'); S.man.wear('necklace', '#c9c6d0')"""
+          if old not in s:
+              raise SystemExit("Could not locate the expected character line in scenes/balloons.js; skill version differs.")
+          p.write_text(s.replace(old, new, 1))
+          PY
+
+      - name: Install skill dependencies and browser
+        working-directory: work/shorts-de-roblox/template
+        run: |
+          npm install --no-audit --no-fund
+          npx puppeteer browsers install chrome
+          node setup.mjs
+
+      - name: Render authentic skill frames
+        working-directory: work/shorts-de-roblox/template
+        run: |
+          node render.mjs stills 1.5,2.0,2.5
+
+      - name: Upload rendered frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: luna-skill-render
+          path: work/shorts-de-roblox/template/stills/
+          if-no-files-found: error
+          retention-days: 2

@@ -2,6 +2,9 @@ name: Temporary Luna skill render
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'shorts-de-roblox.zip'
 
 permissions:
   contents: read

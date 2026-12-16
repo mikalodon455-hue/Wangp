@@ -1,0 +1,41 @@
+name: Temporary dependency bundle for local Shorts skill
+
+on:
+  push:
+    paths:
+      - '.github/workflows/temp-deps-luna.yml'
+      - '.github/tmp-deps/package.json'
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the exact skill dependencies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          mkdir -p bundle
+          cp .github/tmp-deps/package.json bundle/package.json
+          cd bundle
+          npm install --no-audit --no-fund
+          tar -czf "$GITHUB_WORKSPACE/shorts-skill-node-modules-linux-x64.tar.gz" node_modules
+
+      - name: Publish temporary downloadable bundle
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: temp-shorts-skill-deps
+          name: Temporary Shorts skill dependencies
+          prerelease: true
+          files: shorts-skill-node-modules-linux-x64.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

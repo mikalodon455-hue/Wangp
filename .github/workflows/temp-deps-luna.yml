@@ -30,6 +30,14 @@ jobs:
           npm install --no-audit --no-fund
           tar -czf "$GITHUB_WORKSPACE/shorts-skill-node-modules-linux-x64.tar.gz" node_modules
 
+      - name: Upload bundle as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-skill-node-modules
+          path: shorts-skill-node-modules-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish temporary downloadable bundle
         uses: softprops/action-gh-release@v2
         with:

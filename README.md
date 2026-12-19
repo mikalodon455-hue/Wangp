@@ -1,43 +1,44 @@
-# Wangp — WanGP GPU runner
+# Wangp — WanGP on Kaggle via GitHub Actions
 
-This repository prepares a GitHub Actions entry point for the upstream [WanGP](https://github.com/deepbeepmeep/WanGP) project.
+This repository uses GitHub Actions as the **automation/control plane** and Kaggle as the **GPU execution environment**. GitHub-hosted Actions runners do not provide the Kaggle T4 GPUs; Actions uploads the notebook to Kaggle, and Kaggle executes it on its own accelerator.
 
-## What this repository does
+## Current workflows
 
-- Runs a manual GPU readiness check on a self-hosted Linux runner.
-- Verifies that NVIDIA's driver is visible with `nvidia-smi`.
-- Clones the official WanGP source into the runner workspace.
-- Checks that the WanGP Python entry point is present.
-- Uploads generated files from `outputs/` as a GitHub Actions artifact if a later generation step writes them there.
+### 1. Send WanGP notebook to Kaggle
 
-**This first workflow is a setup/compatibility check, not yet a video-generation job.** WanGP's model, prompt, resolution, duration and generation queue need to be configured on the GPU machine before unattended generation can be automated safely.
+Workflow: `.github/workflows/kaggle-wangp.yml`
 
-## Required runner
+- Runs manually from the Actions tab.
+- Installs the official Kaggle CLI.
+- Uses the repository secret `KAGGLE_API_TOKEN`.
+- Pushes `kaggle/wan-gp-kaggle-preflight.ipynb` using `kaggle/kernel-metadata.json`.
+- Requests Kaggle's `NvidiaTeslaT4` accelerator (the Kaggle GPU T4 ×2 option) and internet access.
 
-GitHub-hosted standard runners do not provide the NVIDIA GPU needed for this workflow. Register a Linux x86_64 computer with an NVIDIA GPU as a self-hosted runner for this repository, and add all four labels:
+The notebook currently performs a **safe preflight only**: it reports Python/PyTorch/CUDA/GPU/disk information and clones the official WanGP repository to verify that `wgp.py` exists. It does not install all WanGP dependencies, download model weights, launch generation, or claim to create videos. Those steps must be validated separately against the actual Kaggle image and its available disk/quota.
 
-- `self-hosted`
-- `linux`
-- `x64`
-- `gpu`
+### One-time Kaggle setup
 
-Install a compatible NVIDIA driver and verify `nvidia-smi` works for the runner service account. Follow the official WanGP installation guide to install its supported Python/PyTorch/CUDA environment and dependencies: [Installation guide](https://github.com/deepbeepmeep/WanGP/blob/main/docs/INSTALLATION.md).
+1. Sign in to Kaggle and open **Settings → API**.
+2. Create a Kaggle API token. Treat it like a password; never commit it.
+3. In this GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**.
+4. Name the secret exactly `KAGGLE_API_TOKEN` and paste the token value.
+5. Open **Actions → Send WanGP notebook to Kaggle → Run workflow**.
 
-## Run the check
+The workflow creates/updates the private Kaggle kernel `xsuperwarriorx/wangp-kaggle-preflight`. Kaggle may still enforce account verification, accelerator quota, queue availability, and its own notebook limits.
 
-1. Open the **Actions** tab.
-2. Select **WanGP GPU readiness check**.
-3. Press **Run workflow**.
-4. Select the branch and start it.
+### 2. Legacy self-hosted GPU check
 
-The workflow fails with a clear message if no matching GPU runner is online or the NVIDIA driver is unavailable.
+Workflow: `.github/workflows/wangp-gpu-check.yml`
 
-## Generate videos
+This separate workflow still requires a self-hosted Linux x86_64 runner with labels `self-hosted`, `linux`, `x64`, and `gpu`. It is **not** the Kaggle workflow and does not use Kaggle's GPUs.
 
-WanGP supports its browser UI and headless processing of saved queue/settings files. Once the runner is installed, the next step is to choose and test a specific generation workflow (for example, text-to-video with a selected model and output settings). Do not commit model weights, access tokens, or generated private media to Git.
+## Next step after the preflight
 
-## Security and costs
+Inspect the Kaggle run output first. Then choose a WanGP model and compatible dependency set for the actual Kaggle runtime. Do not assume the two T4 cards combine into one 30 GB GPU: normal model placement and multi-GPU support are model/application dependent. Model weights can exceed Kaggle's available working disk, so downloads should be planned before running them.
 
-- Never place Hugging Face or other access tokens in source files. Use repository Actions secrets.
-- Model downloads can be large and may be subject to each model's license.
-- A self-hosted GPU machine or cloud GPU provider may incur costs. This repository does not provision paid compute automatically.
+## Security and cost
+
+- Keep `KAGGLE_API_TOKEN` in GitHub Actions Secrets only.
+- Do not commit model weights, credentials, or private generated media.
+- Kaggle free accelerator availability, quotas, session duration, and queueing are controlled by Kaggle and can change.
+- GitHub Actions automates submission; Kaggle consumes the GPU quota when its notebook runs.
